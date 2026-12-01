@@ -50,5 +50,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
-    implementation("com.github.adaptech-cz:Tesseract4Android:4.8.0")
+    implementation("com.github.adaptech-cz:Tesseract4Android:4.8.0") {
+        // The OpenMP build duplicates the same native libraries; the plain one is enough.
+        exclude(module = "tesseract4android-openmp")
+    }
 }
