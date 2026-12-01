@@ -169,6 +169,14 @@
                     android:text="Распознать фото" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/model_button"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Скачать модель распознавания" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/update_button"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="match_parent"

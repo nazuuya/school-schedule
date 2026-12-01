@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var saveButton: Button
     private lateinit var updateButton: Button
     private lateinit var ocrButton: Button
+    private lateinit var modelButton: Button
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { recognizePhoto(it) }
@@ -52,6 +53,8 @@ class MainActivity : AppCompatActivity() {
         updateButton = findViewById(R.id.update_button)
         ocrButton = findViewById(R.id.ocr_button)
         ocrButton.setOnClickListener { pickImage.launch("image/*") }
+        modelButton = findViewById(R.id.model_button)
+        modelButton.setOnClickListener { downloadModel() }
 
         scheduleInput.setText(Schedule.asText(this))
         bellsInput.setText(Schedule.bellsText(this))
@@ -87,6 +90,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun visibleIf(show: Boolean): Int = if (show) View.VISIBLE else View.GONE
+
+    /** Downloads the model that fits this phone's memory. Runs in the background. */
+    private fun downloadModel() {
+        val names = Models.filesFor(Models.totalMemory(this))
+        if (Models.isReady(this, names)) {
+            Toast.makeText(this, "Модель уже скачана", Toast.LENGTH_SHORT).show()
+            return
+        }
+        modelButton.isEnabled = false
+        Toast.makeText(this, "Скачиваю модель, это может занять несколько минут", Toast.LENGTH_LONG).show()
+        Thread {
+            val result = runCatching { Models.download(this, names) { } }
+            runOnUiThread {
+                modelButton.isEnabled = true
+                result.onSuccess {
+                    Toast.makeText(this, "Модель скачана", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(this, "Ошибка загрузки: ${it.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
 
     /** Shows the recognized text for review; nothing is saved until the user does it. */
     private fun recognizePhoto(uri: Uri) {
