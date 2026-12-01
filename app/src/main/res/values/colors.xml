@@ -7,4 +7,5 @@
     <color name="glass_stroke">#66FFFFFF</color>
     <color name="bg_top">#E8EAF6</color>
     <color name="bg_bottom">#F3E5F5</color>
+    <color name="nav_selected">#66FFFFFF</color>
 </resources>

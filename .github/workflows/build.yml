@@ -36,6 +36,12 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-schedule-apk
+          path: app/build/outputs/apk/release/app-release.apk
+
       - name: Publish GitHub release
         # Only on manual runs, so a series of pushes doesn't spam users with updates.
         if: github.event_name == 'workflow_dispatch'

@@ -13,7 +13,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -47,14 +46,12 @@ class MainActivity : AppCompatActivity() {
         saveButton.setOnClickListener { saveSchedule() }
         updateButton.setOnClickListener { checkForUpdate() }
 
-        val bottomNav = findViewById<BottomNavigationView>(R.id.bottom_nav)
-        bottomNav.setOnItemSelectedListener { item ->
-            showTab(item.itemId)
-            true
+        listOf(R.id.nav_today, R.id.nav_week, R.id.nav_settings).forEach { id ->
+            findViewById<View>(id).setOnClickListener { showTab(id) }
         }
+        showTab(R.id.nav_today)
         // First start: nothing is entered yet, so open the settings where it is entered.
         if (Schedule.load(this).isEmpty()) {
-            bottomNav.selectedItemId = R.id.nav_settings
             showTab(R.id.nav_settings)
             Toast.makeText(this, "Введите расписание и звонки", Toast.LENGTH_LONG).show()
         }
@@ -71,6 +68,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.pane_today).visibility = visibleIf(itemId == R.id.nav_today)
         findViewById<View>(R.id.pane_week).visibility = visibleIf(itemId == R.id.nav_week)
         findViewById<View>(R.id.pane_settings).visibility = visibleIf(itemId == R.id.nav_settings)
+        for (id in listOf(R.id.nav_today, R.id.nav_week, R.id.nav_settings)) {
+            findViewById<View>(id).setBackgroundResource(if (id == itemId) R.drawable.nav_selected else 0)
+        }
     }
 
     private fun visibleIf(show: Boolean): Int = if (show) View.VISIBLE else View.GONE
