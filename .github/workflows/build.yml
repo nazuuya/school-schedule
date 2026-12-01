@@ -34,6 +34,9 @@ jobs:
           curl -fsSL -o app/src/main/assets/tessdata/rus.traineddata \
             https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata
 
+      - name: Unit tests
+        run: gradle testReleaseUnitTest --no-daemon
+
       - name: Build release APK
         env:
           RUN_NUMBER: ${{ github.run_number }}

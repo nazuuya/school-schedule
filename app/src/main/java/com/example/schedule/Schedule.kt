@@ -12,7 +12,7 @@ data class Lesson(val weekday: Int, val number: Int, val subject: String, val ro
  * Everything the user enters lives in the app's own files:
  * - schedule.txt: one lesson per line, "пн;1;Физика;41";
  * - bells.txt: one bell per line, "08:50-09:30", lesson 1 is the first line.
- * Lines that don't parse are ignored.
+ * Parsing is pure text work, so it is covered by unit tests without Android.
  */
 object Schedule {
     private const val SCHEDULE_FILE = "schedule.txt"
@@ -27,6 +27,38 @@ object Schedule {
     fun weekdayOf(cal: Calendar): Int = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1
 
     fun minutes(hhmm: String): Int = hhmm.substringBefore(":").toInt() * 60 + hhmm.substringAfter(":").toInt()
+
+    // ---- Pure text parsing (no Android) ----
+
+    fun parseLessons(text: String): List<Lesson> = text.lines().mapNotNull { parseLesson(it) }
+
+    /** Numbers (1-based) of lines that are not valid lessons. Blank lines are fine. */
+    fun invalidScheduleLines(text: String): List<Int> =
+        text.lines().withIndex().filter { it.value.isNotBlank() && parseLesson(it.value) == null }.map { it.index + 1 }
+
+    fun parseBells(text: String): List<Pair<String, String>> = text.lines().mapNotNull { parseBell(it) }
+
+    /** Numbers (1-based) of lines that are not valid bell times. Blank lines are fine. */
+    fun invalidBellLines(text: String): List<Int> =
+        text.lines().withIndex().filter { it.value.isNotBlank() && parseBell(it.value) == null }.map { it.index + 1 }
+
+    fun format(l: Lesson): String = "${DAYS[l.weekday - 1]};${l.number};${l.subject};${l.room}"
+
+    fun parseLesson(line: String): Lesson? {
+        val p = line.split(";").map { it.trim() }
+        if (p.size < 3) return null
+        val day = DAYS.indexOf(p[0].lowercase(Locale("ru"))) + 1
+        val number = p[1].toIntOrNull() ?: return null
+        if (day == 0 || number < 1 || p[2].isEmpty()) return null
+        return Lesson(day, number, p[2], p.getOrElse(3) { "" })
+    }
+
+    private fun parseBell(line: String): Pair<String, String>? {
+        val p = line.split("-").map { it.trim() }
+        return if (p.size == 2 && TIME.matches(p[0]) && TIME.matches(p[1])) p[0] to p[1] else null
+    }
+
+    // ---- Storage in the app's files ----
 
     fun bellsText(context: Context): String =
         File(context.filesDir, BELLS_FILE).takeIf { it.exists() }?.readText() ?: DEFAULT_BELLS
@@ -43,41 +75,17 @@ object Schedule {
         return bells.size
     }
 
-    fun load(context: Context): List<Lesson> =
-        File(context.filesDir, SCHEDULE_FILE).takeIf { it.exists() }?.readLines()?.mapNotNull { parse(it) } ?: emptyList()
+    fun load(context: Context): List<Lesson> {
+        val file = File(context.filesDir, SCHEDULE_FILE)
+        return if (file.exists()) parseLessons(file.readText()) else emptyList()
+    }
 
     /** Stores the lessons and returns how many of them were valid. */
     fun save(context: Context, text: String): Int {
-        val lessons = text.lines().mapNotNull { parse(it) }
+        val lessons = parseLessons(text)
         File(context.filesDir, SCHEDULE_FILE).writeText(lessons.joinToString("\n") { format(it) })
         return lessons.size
     }
 
     fun asText(context: Context): String = load(context).joinToString("\n") { format(it) }
-
-    private fun parseBells(text: String): List<Pair<String, String>> = text.lines().mapNotNull { line ->
-        val p = line.split("-").map { it.trim() }
-        if (p.size == 2 && TIME.matches(p[0]) && TIME.matches(p[1])) p[0] to p[1] else null
-    }
-
-    /** Numbers (1-based) of lines that are not valid lessons. Blank lines are fine. */
-    fun invalidScheduleLines(text: String): List<Int> =
-        text.lines().withIndex().filter { it.value.isNotBlank() && parse(it.value) == null }.map { it.index + 1 }
-
-    /** Numbers (1-based) of lines that are not valid bell times. Blank lines are fine. */
-    fun invalidBellLines(text: String): List<Int> =
-        text.lines().withIndex().filter { (_, line) ->
-            line.isNotBlank() && parseBells(line).isEmpty()
-        }.map { it.index + 1 }
-
-    private fun format(l: Lesson) = "${DAYS[l.weekday - 1]};${l.number};${l.subject};${l.room}"
-
-    private fun parse(line: String): Lesson? {
-        val p = line.split(";").map { it.trim() }
-        if (p.size < 3) return null
-        val day = DAYS.indexOf(p[0].lowercase(Locale("ru"))) + 1
-        val number = p[1].toIntOrNull() ?: return null
-        if (day == 0 || number < 1 || p[2].isEmpty()) return null
-        return Lesson(day, number, p[2], p.getOrElse(3) { "" })
-    }
 }
