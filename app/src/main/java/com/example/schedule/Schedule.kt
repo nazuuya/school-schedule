@@ -60,6 +60,16 @@ object Schedule {
         if (p.size == 2 && TIME.matches(p[0]) && TIME.matches(p[1])) p[0] to p[1] else null
     }
 
+    /** Numbers (1-based) of lines that are not valid lessons. Blank lines are fine. */
+    fun invalidScheduleLines(text: String): List<Int> =
+        text.lines().withIndex().filter { it.value.isNotBlank() && parse(it.value) == null }.map { it.index + 1 }
+
+    /** Numbers (1-based) of lines that are not valid bell times. Blank lines are fine. */
+    fun invalidBellLines(text: String): List<Int> =
+        text.lines().withIndex().filter { (_, line) ->
+            line.isNotBlank() && parseBells(line).isEmpty()
+        }.map { it.index + 1 }
+
     private fun format(l: Lesson) = "${DAYS[l.weekday - 1]};${l.number};${l.subject};${l.room}"
 
     private fun parse(line: String): Lesson? {

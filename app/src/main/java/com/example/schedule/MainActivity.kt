@@ -1,6 +1,8 @@
 package com.example.schedule
 
+import android.app.ActivityManager
 import android.graphics.BitmapFactory
+import android.widget.ScrollView
 import android.graphics.Typeface
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +55,7 @@ class MainActivity : AppCompatActivity() {
 
         scheduleInput.setText(Schedule.asText(this))
         bellsInput.setText(Schedule.bellsText(this))
+        showDeviceMemory()
         saveButton.setOnClickListener { saveSchedule() }
         updateButton.setOnClickListener { checkForUpdate() }
 
@@ -111,11 +114,41 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveSchedule() {
-        val lessons = Schedule.save(this, scheduleInput.text.toString())
-        val bells = Schedule.saveBells(this, bellsInput.text.toString())
+        val lessonText = scheduleInput.text.toString()
+        val bellText = bellsInput.text.toString()
+        val badLessons = Schedule.invalidScheduleLines(lessonText)
+        val badBells = Schedule.invalidBellLines(bellText)
+        // Nothing is saved while any line is wrong: a silently dropped lesson is worse than a message.
+        if (badLessons.isNotEmpty() || badBells.isNotEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Не сохранено")
+                .setMessage(
+                    "Исправьте строки.\n" +
+                        (if (badLessons.isNotEmpty()) "Расписание: ${badLessons.joinToString()}\n" else "") +
+                        (if (badBells.isNotEmpty()) "Звонки: ${badBells.joinToString()}" else "")
+                )
+                .setPositiveButton("Понятно", null)
+                .show()
+            return
+        }
+        val lessons = Schedule.save(this, lessonText)
+        val bells = Schedule.saveBells(this, bellText)
         Toast.makeText(this, "Сохранено: уроков $lessons, звонков $bells", Toast.LENGTH_SHORT).show()
         loadSchedule()
         ScheduleWidget.refreshAll(this)
+    }
+
+    /** Shows the device memory: it decides which recognition models will be offered here. */
+    private fun showDeviceMemory() {
+        val info = ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+        val gb = String.format(Locale("ru"), "%.1f", info.totalMem / 1_000_000_000.0)
+        val line = TextView(this).apply {
+            text = "Память устройства: $gb ГБ"
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+        }
+        (findViewById<ScrollView>(R.id.pane_settings).getChildAt(0) as LinearLayout).addView(line, 1)
     }
 
     private fun loadSchedule() {
