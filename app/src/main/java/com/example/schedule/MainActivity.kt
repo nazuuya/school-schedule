@@ -167,9 +167,9 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this)
                 .setTitle("Не сохранено")
                 .setMessage(
-                    "Исправьте строки.\n" +
-                        (if (badLessons.isNotEmpty()) "Расписание: ${badLessons.joinToString()}\n" else "") +
-                        (if (badBells.isNotEmpty()) "Звонки: ${badBells.joinToString()}" else "")
+                    "Исправьте строки:\n" +
+                        badLessons.joinToString("") { "расписание $it: ${lessonText.lines()[it - 1]}\n" } +
+                        badBells.joinToString("") { "звонки $it: ${bellText.lines()[it - 1]}\n" }
                 )
                 .setPositiveButton("Понятно", null)
                 .show()
