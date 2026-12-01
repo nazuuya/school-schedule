@@ -1,6 +1,9 @@
 package com.example.schedule
 
+import android.accounts.Account
+import android.content.ContentResolver
 import android.content.Context
+import android.os.Bundle
 import android.provider.CalendarContract
 
 data class Lesson(
@@ -9,6 +12,15 @@ data class Lesson(
     val start: Long,
     val end: Long,
     val location: String?
+)
+
+/** A calendar that the phone knows about (e.g. a synced Google calendar). */
+data class CalendarSource(
+    val displayName: String,
+    val accountName: String,
+    val accountType: String,
+    val visible: Boolean,
+    val syncEvents: Boolean
 )
 
 object ScheduleRepository {
@@ -50,5 +62,54 @@ object ScheduleRepository {
             }
         }
         return result
+    }
+
+    /** Lists all calendars on the phone, so we can see which accounts are present. */
+    fun calendarSources(context: Context): List<CalendarSource> {
+        val result = mutableListOf<CalendarSource>()
+        context.contentResolver.query(
+            CalendarContract.Calendars.CONTENT_URI,
+            arrayOf(
+                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Calendars.ACCOUNT_NAME,
+                CalendarContract.Calendars.ACCOUNT_TYPE,
+                CalendarContract.Calendars.VISIBLE,
+                CalendarContract.Calendars.SYNC_EVENTS
+            ),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                result += CalendarSource(
+                    displayName = cursor.getString(0) ?: "",
+                    accountName = cursor.getString(1) ?: "",
+                    accountType = cursor.getString(2) ?: "",
+                    visible = cursor.getInt(3) == 1,
+                    syncEvents = cursor.getInt(4) == 1
+                )
+            }
+        }
+        return result
+    }
+
+    /**
+     * Asks the system to sync every Google account now.
+     * Returns the number of accounts a sync was requested for.
+     */
+    fun requestSync(sources: List<CalendarSource>): Int {
+        val accounts = sources
+            .filter { it.accountType.isNotEmpty() && it.accountName.isNotEmpty() }
+            .map { Account(it.accountName, it.accountType) }
+            .distinct()
+
+        for (account in accounts) {
+            val extras = Bundle().apply {
+                putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
+                putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+            }
+            ContentResolver.requestSync(account, CalendarContract.AUTHORITY, extras)
+        }
+        return accounts.size
     }
 }

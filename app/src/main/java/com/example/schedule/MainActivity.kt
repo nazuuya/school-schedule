@@ -20,7 +20,10 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var listText: TextView
     private lateinit var refreshButton: Button
+    private lateinit var syncButton: Button
+
     private val dateFormat = SimpleDateFormat("EEE dd.MM HH:mm", Locale("ru"))
+    private val dayFormat = SimpleDateFormat("EEE dd.MM", Locale("ru"))
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -38,7 +41,10 @@ class MainActivity : AppCompatActivity() {
 
         listText = findViewById(R.id.list_text)
         refreshButton = findViewById(R.id.refresh_button)
+        syncButton = findViewById(R.id.sync_button)
+
         refreshButton.setOnClickListener { ensurePermissionsThenLoad() }
+        syncButton.setOnClickListener { syncNow() }
 
         ensurePermissionsThenLoad()
     }
@@ -62,26 +68,66 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun syncNow() {
+        if (!hasCalendarPermissions()) {
+            ensurePermissionsThenLoad()
+            return
+        }
+        try {
+            val sources = ScheduleRepository.calendarSources(this)
+            val count = ScheduleRepository.requestSync(sources)
+            Toast.makeText(this, "Запрошена синхронизация аккаунтов: $count", Toast.LENGTH_SHORT).show()
+        } catch (e: SecurityException) {
+            Toast.makeText(this, "Нет разрешения на синхронизацию", Toast.LENGTH_LONG).show()
+        }
+        loadSchedule()
+    }
+
     private fun loadSchedule() {
         val from = startOfDay(System.currentTimeMillis())
         val to = from + 7L * 24 * 60 * 60 * 1000
 
-        val lessons = try {
-            ScheduleRepository.eventsBetween(this, from, to)
-        } catch (e: SecurityException) {
-            listText.text = "Нет доступа к календарю."
-            return
-        }
+        val report = StringBuilder()
 
-        if (lessons.isEmpty()) {
-            listText.text = "На ближайшие 7 дней событий нет."
-        } else {
-            listText.text = lessons.joinToString("\n\n") { lesson ->
-                val place = lesson.location?.let { "\n$it" } ?: ""
-                "${dateFormat.format(lesson.start)} – ${lesson.title}$place"
+        try {
+            // Diagnostics: which calendars the phone has.
+            val sources = ScheduleRepository.calendarSources(this)
+            report.append("КАЛЕНДАРИ НА ТЕЛЕФОНЕ (${sources.size}):\n")
+            for (s in sources) {
+                report.append("• ${s.displayName} | ${s.accountName} (${s.accountType}) ")
+                report.append(if (s.visible) "видим" else "скрыт")
+                report.append(if (s.syncEvents) ", синхр." else ", БЕЗ синхр.")
+                report.append("\n")
             }
+            report.append("\n")
+
+            val lessons = ScheduleRepository.eventsBetween(this, from, to)
+
+            // Diagnostics: how many events per day.
+            report.append("СОБЫТИЙ ПО ДНЯМ (всего ${lessons.size}):\n")
+            for (d in 0 until 7) {
+                val dayStart = from + d * 24L * 60 * 60 * 1000
+                val dayEnd = dayStart + 24L * 60 * 60 * 1000
+                val count = lessons.count { it.start >= dayStart && it.start < dayEnd }
+                report.append("${dayFormat.format(dayStart)} — $count\n")
+            }
+            report.append("\n")
+
+            if (lessons.isEmpty()) {
+                report.append("На ближайшие 7 дней событий нет.")
+            } else {
+                report.append(
+                    lessons.joinToString("\n\n") { lesson ->
+                        val place = lesson.location?.let { "\n$it" } ?: ""
+                        "${dateFormat.format(lesson.start)} – ${lesson.title}$place"
+                    }
+                )
+            }
+        } catch (e: SecurityException) {
+            report.append("Нет доступа к календарю.")
         }
 
+        listText.text = report.toString()
         ScheduleWidget.refreshAll(this)
     }
 
