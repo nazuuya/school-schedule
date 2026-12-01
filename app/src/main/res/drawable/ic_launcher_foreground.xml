@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Calendar page with a header bar and three lesson rows. Drawn inside the 72dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,32 L78,32 Q84,32 84,38 L84,76 Q84,82 78,82 L30,82 Q24,82 24,76 L24,38 Q24,32 30,32 Z" />
+    <path
+        android:fillColor="#1A237E"
+        android:pathData="M24,38 Q24,32 30,32 L78,32 Q84,32 84,38 L84,46 L24,46 Z" />
+    <path
+        android:fillColor="#3D5AFE"
+        android:pathData="M31,53 L45,53 L45,57 L31,57 Z" />
+    <path
+        android:fillColor="#3D5AFE"
+        android:pathData="M31,63 L60,63 L60,67 L31,67 Z" />
+    <path
+        android:fillColor="#3D5AFE"
+        android:pathData="M31,73 L52,73 L52,77 L31,77 Z" />
+</vector>
