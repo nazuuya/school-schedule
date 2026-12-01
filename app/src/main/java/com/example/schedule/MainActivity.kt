@@ -1,16 +1,14 @@
 package com.example.schedule
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -20,32 +18,16 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-private const val DAY_MS = 24L * 60 * 60 * 1000
-
 class MainActivity : AppCompatActivity() {
 
     private lateinit var dateText: TextView
     private lateinit var todayList: LinearLayout
     private lateinit var weekList: LinearLayout
-    private lateinit var diagText: TextView
-    private lateinit var refreshButton: Button
-    private lateinit var syncButton: Button
+    private lateinit var scheduleInput: EditText
+    private lateinit var saveButton: Button
     private lateinit var updateButton: Button
 
-    private val timeFormat = SimpleDateFormat("HH:mm", Locale("ru"))
-    private val dayFormat = SimpleDateFormat("EEE, d MMM", Locale("ru"))
     private val dateHeaderFormat = SimpleDateFormat("EEEE, d MMMM", Locale("ru"))
-    private val diagDayFormat = SimpleDateFormat("EEE dd.MM", Locale("ru"))
-
-    private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        if (results.values.all { it }) {
-            loadSchedule()
-        } else {
-            showMessage(todayList, "Без доступа к календарю приложение не работает.")
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,21 +36,25 @@ class MainActivity : AppCompatActivity() {
         dateText = findViewById(R.id.date_text)
         todayList = findViewById(R.id.today_list)
         weekList = findViewById(R.id.week_list)
-        diagText = findViewById(R.id.diag_text)
-        refreshButton = findViewById(R.id.refresh_button)
-        syncButton = findViewById(R.id.sync_button)
+        scheduleInput = findViewById(R.id.schedule_input)
+        saveButton = findViewById(R.id.save_button)
         updateButton = findViewById(R.id.update_button)
 
-        refreshButton.setOnClickListener { ensurePermissionsThenLoad() }
-        syncButton.setOnClickListener { syncNow() }
+        scheduleInput.setText(Schedule.asText(this))
+        saveButton.setOnClickListener { saveSchedule() }
         updateButton.setOnClickListener { checkForUpdate() }
 
         findViewById<BottomNavigationView>(R.id.bottom_nav).setOnItemSelectedListener { item ->
             showTab(item.itemId)
             true
         }
+        loadSchedule()
+    }
 
-        ensurePermissionsThenLoad()
+    override fun onResume() {
+        super.onResume()
+        loadSchedule()
+        autoCheckForUpdate()
     }
 
     private fun showTab(itemId: Int) {
@@ -79,40 +65,76 @@ class MainActivity : AppCompatActivity() {
 
     private fun visibleIf(show: Boolean): Int = if (show) View.VISIBLE else View.GONE
 
-    override fun onResume() {
-        super.onResume()
-        if (hasCalendarPermissions()) loadSchedule()
-        autoCheckForUpdate()
+    private fun saveSchedule() {
+        val count = Schedule.save(this, scheduleInput.text.toString())
+        Toast.makeText(this, "Сохранено уроков: $count", Toast.LENGTH_SHORT).show()
+        loadSchedule()
+        ScheduleWidget.refreshAll(this)
     }
 
-    /** Silent check at most every 12 hours; asks only when a newer release exists. */
-    private fun autoCheckForUpdate() {
-        val prefs = getSharedPreferences("updates", MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong("last_check", 0L) < 12 * 60 * 60 * 1000L) return
-        prefs.edit().putLong("last_check", now).apply()
-        Thread {
-            val release = runCatching { UpdateChecker.findNewerRelease(installedVersionCode()) }.getOrNull()
-            if (release != null) runOnUiThread { if (!isFinishing) confirmAndDownload(release) }
-        }.start()
+    private fun loadSchedule() {
+        val now = Calendar.getInstance()
+        dateText.text = dateHeaderFormat.format(now.time).replaceFirstChar { it.titlecase(Locale("ru")) }
+        val lessons = Schedule.load(this)
+        val today = Schedule.weekdayOf(now)
+        fillLessons(todayList, lessons.filter { it.weekday == today }, "Сегодня уроков нет")
+        fillWeek(lessons)
     }
 
-    private fun installedVersionCode(): Int =
-        PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0)).toInt()
-
-    private fun hasCalendarPermissions(): Boolean =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) ==
-            PackageManager.PERMISSION_GRANTED
-
-    private fun ensurePermissionsThenLoad() {
-        if (hasCalendarPermissions()) {
-            loadSchedule()
-        } else {
-            permissionLauncher.launch(
-                arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-            )
+    /** Whole week, grouped by day. Days without lessons are skipped. */
+    private fun fillWeek(lessons: List<Lesson>) {
+        weekList.removeAllViews()
+        for (day in 1..7) {
+            val dayLessons = lessons.filter { it.weekday == day }.sortedBy { it.number }
+            if (dayLessons.isEmpty()) continue
+            weekList.addView(dayHeader(Schedule.DAY_TITLES[day - 1]))
+            dayLessons.forEach { weekList.addView(lessonRow(it)) }
         }
+        if (weekList.childCount == 0) showMessage(weekList, "Расписание пока не заполнено")
     }
+
+    private fun fillLessons(container: LinearLayout, lessons: List<Lesson>, emptyText: String) {
+        container.removeAllViews()
+        if (lessons.isEmpty()) {
+            showMessage(container, emptyText)
+            return
+        }
+        lessons.sortedBy { it.number }.forEach { container.addView(lessonRow(it)) }
+    }
+
+    private fun lessonRow(lesson: Lesson): View {
+        val row = LayoutInflater.from(this).inflate(R.layout.lesson_item, null, false)
+        val bell = Schedule.bell(lesson.number)
+        row.findViewById<TextView>(R.id.time_text).text =
+            if (bell == null) "" else "${bell.first}\n${bell.second}"
+        row.findViewById<TextView>(R.id.lesson_title).text = lesson.subject
+        val room = row.findViewById<TextView>(R.id.lesson_location)
+        if (lesson.room.isEmpty()) {
+            room.visibility = View.GONE
+        } else {
+            room.text = "Кабинет ${lesson.room}"
+        }
+        return row
+    }
+
+    private fun dayHeader(label: String): TextView = TextView(this).apply {
+        text = label
+        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+        textSize = 13f
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(12), 0, dp(4))
+    }
+
+    private fun showMessage(container: LinearLayout, message: String) {
+        container.removeAllViews()
+        container.addView(TextView(this).apply {
+            text = message
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+        })
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun checkForUpdate() {
         updateButton.isEnabled = false
@@ -133,6 +155,21 @@ class MainActivity : AppCompatActivity() {
             }
         }.start()
     }
+
+    /** Silent check at most every 12 hours; asks only when a newer release exists. */
+    private fun autoCheckForUpdate() {
+        val prefs = getSharedPreferences("updates", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("last_check", 0L) < 12 * 60 * 60 * 1000L) return
+        prefs.edit().putLong("last_check", now).apply()
+        Thread {
+            val release = runCatching { UpdateChecker.findNewerRelease(installedVersionCode()) }.getOrNull()
+            if (release != null) runOnUiThread { if (!isFinishing) confirmAndDownload(release) }
+        }.start()
+    }
+
+    private fun installedVersionCode(): Int =
+        PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0)).toInt()
 
     private fun confirmAndDownload(release: UpdateChecker.Release) {
         AlertDialog.Builder(this)
@@ -164,124 +201,5 @@ class MainActivity : AppCompatActivity() {
                 startActivity(UpdateChecker.installIntent(this, apk))
             }
         }.start()
-    }
-
-    private fun syncNow() {
-        if (!hasCalendarPermissions()) {
-            ensurePermissionsThenLoad()
-            return
-        }
-        try {
-            val sources = ScheduleRepository.calendarSources(this)
-            val count = ScheduleRepository.requestSync(sources)
-            Toast.makeText(this, "Запрошена синхронизация аккаунтов: $count", Toast.LENGTH_SHORT).show()
-        } catch (e: SecurityException) {
-            Toast.makeText(this, "Нет разрешения на синхронизацию", Toast.LENGTH_LONG).show()
-        }
-        loadSchedule()
-    }
-
-    private fun loadSchedule() {
-        val now = System.currentTimeMillis()
-        val from = startOfDay(now)
-        dateText.text = dateHeaderFormat.format(now).replaceFirstChar { it.titlecase(Locale("ru")) }
-
-        val diag = StringBuilder()
-        try {
-            val sources = ScheduleRepository.calendarSources(this)
-            diag.append("КАЛЕНДАРИ НА ТЕЛЕФОНЕ (${sources.size}):\n")
-            for (s in sources) {
-                diag.append("• ${s.displayName} | ${s.accountName} (${s.accountType}) ")
-                diag.append(if (s.visible) "видим" else "скрыт")
-                diag.append(if (s.syncEvents) ", синхр." else ", БЕЗ синхр.")
-                diag.append("\n")
-            }
-            diag.append("\n")
-
-            val lessons = ScheduleRepository.eventsBetween(this, from, from + 7 * DAY_MS)
-            fillLessons(todayList, lessons.filter { it.start in from until from + DAY_MS }, "Сегодня уроков нет")
-            fillWeek(lessons, from)
-
-            diag.append("СОБЫТИЙ ПО ДНЯМ (всего ${lessons.size}):\n")
-            for (d in 0 until 7) {
-                val dayStart = from + d * DAY_MS
-                val count = lessons.count { it.start >= dayStart && it.start < dayStart + DAY_MS }
-                diag.append("${diagDayFormat.format(dayStart)} — $count\n")
-            }
-        } catch (e: SecurityException) {
-            showMessage(todayList, "Нет доступа к календарю.")
-            weekList.removeAllViews()
-            diag.append("Нет доступа к календарю.")
-        }
-
-        diagText.text = diag.toString()
-        ScheduleWidget.refreshAll(this)
-    }
-
-    /** Rest of the week after today, grouped by day. */
-    private fun fillWeek(lessons: List<Lesson>, from: Long) {
-        weekList.removeAllViews()
-        var any = false
-        for (d in 1 until 7) {
-            val dayStart = from + d * DAY_MS
-            val dayLessons = lessons.filter { it.start >= dayStart && it.start < dayStart + DAY_MS }
-            if (dayLessons.isEmpty()) continue
-            any = true
-            weekList.addView(dayHeader(dayFormat.format(dayStart)))
-            dayLessons.forEach { weekList.addView(lessonRow(it)) }
-        }
-        if (!any) showMessage(weekList, "На остальные дни уроков нет")
-    }
-
-    private fun fillLessons(container: LinearLayout, lessons: List<Lesson>, emptyText: String) {
-        container.removeAllViews()
-        if (lessons.isEmpty()) {
-            showMessage(container, emptyText)
-            return
-        }
-        lessons.forEach { container.addView(lessonRow(it)) }
-    }
-
-    private fun lessonRow(lesson: Lesson): View {
-        val row = LayoutInflater.from(this).inflate(R.layout.lesson_item, null, false)
-        row.findViewById<TextView>(R.id.time_text).text =
-            "${timeFormat.format(lesson.start)}\n${timeFormat.format(lesson.end)}"
-        row.findViewById<TextView>(R.id.lesson_title).text = lesson.title
-        val location = row.findViewById<TextView>(R.id.lesson_location)
-        if (lesson.location.isNullOrBlank()) {
-            location.visibility = View.GONE
-        } else {
-            location.text = lesson.location
-        }
-        return row
-    }
-
-    private fun dayHeader(label: String): TextView = TextView(this).apply {
-        text = label
-        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
-        textSize = 13f
-        setTypeface(typeface, Typeface.BOLD)
-        setPadding(0, dp(12), 0, dp(4))
-    }
-
-    private fun showMessage(container: LinearLayout, message: String) {
-        container.removeAllViews()
-        container.addView(TextView(this).apply {
-            text = message
-            textSize = 15f
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
-        })
-    }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun startOfDay(millis: Long): Long {
-        val cal = Calendar.getInstance()
-        cal.timeInMillis = millis
-        cal.set(Calendar.HOUR_OF_DAY, 0)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        return cal.timeInMillis
     }
 }
