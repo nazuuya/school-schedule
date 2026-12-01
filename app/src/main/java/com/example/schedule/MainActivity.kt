@@ -24,6 +24,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var todayList: LinearLayout
     private lateinit var weekList: LinearLayout
     private lateinit var scheduleInput: EditText
+    private lateinit var bellsInput: EditText
     private lateinit var saveButton: Button
     private lateinit var updateButton: Button
 
@@ -37,16 +38,25 @@ class MainActivity : AppCompatActivity() {
         todayList = findViewById(R.id.today_list)
         weekList = findViewById(R.id.week_list)
         scheduleInput = findViewById(R.id.schedule_input)
+        bellsInput = findViewById(R.id.bells_input)
         saveButton = findViewById(R.id.save_button)
         updateButton = findViewById(R.id.update_button)
 
         scheduleInput.setText(Schedule.asText(this))
+        bellsInput.setText(Schedule.bellsText(this))
         saveButton.setOnClickListener { saveSchedule() }
         updateButton.setOnClickListener { checkForUpdate() }
 
-        findViewById<BottomNavigationView>(R.id.bottom_nav).setOnItemSelectedListener { item ->
+        val bottomNav = findViewById<BottomNavigationView>(R.id.bottom_nav)
+        bottomNav.setOnItemSelectedListener { item ->
             showTab(item.itemId)
             true
+        }
+        // First start: nothing is entered yet, so open the settings where it is entered.
+        if (Schedule.load(this).isEmpty()) {
+            bottomNav.selectedItemId = R.id.nav_settings
+            showTab(R.id.nav_settings)
+            Toast.makeText(this, "Введите расписание и звонки", Toast.LENGTH_LONG).show()
         }
         loadSchedule()
     }
@@ -66,8 +76,9 @@ class MainActivity : AppCompatActivity() {
     private fun visibleIf(show: Boolean): Int = if (show) View.VISIBLE else View.GONE
 
     private fun saveSchedule() {
-        val count = Schedule.save(this, scheduleInput.text.toString())
-        Toast.makeText(this, "Сохранено уроков: $count", Toast.LENGTH_SHORT).show()
+        val lessons = Schedule.save(this, scheduleInput.text.toString())
+        val bells = Schedule.saveBells(this, bellsInput.text.toString())
+        Toast.makeText(this, "Сохранено: уроков $lessons, звонков $bells", Toast.LENGTH_SHORT).show()
         loadSchedule()
         ScheduleWidget.refreshAll(this)
     }
@@ -104,7 +115,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun lessonRow(lesson: Lesson): View {
         val row = LayoutInflater.from(this).inflate(R.layout.lesson_item, null, false)
-        val bell = Schedule.bell(lesson.number)
+        val bell = Schedule.bell(this, lesson.number)
         row.findViewById<TextView>(R.id.time_text).text =
             if (bell == null) "" else "${bell.first}\n${bell.second}"
         row.findViewById<TextView>(R.id.lesson_title).text = lesson.subject

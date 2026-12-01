@@ -36,15 +36,15 @@ class ScheduleWidget : AppWidgetProvider() {
                 .filter { it.weekday == Schedule.weekdayOf(now) }
                 .sortedBy { it.number }
             val upcoming = todays.filter { lesson ->
-                Schedule.bell(lesson.number)?.let { Schedule.minutes(it.second) >= nowMinutes } ?: false
+                Schedule.bell(context, lesson.number)?.let { Schedule.minutes(it.second) >= nowMinutes } ?: false
             }
             val text = when {
                 todays.isEmpty() -> "Сегодня уроков нет"
                 upcoming.isEmpty() -> "Уроки на сегодня закончились"
                 else -> upcoming.joinToString("\n") { lesson ->
-                    val bell = Schedule.bell(lesson.number)
+                    val bell = Schedule.bell(context, lesson.number)
                     val place = if (lesson.room.isEmpty()) "" else " · ${lesson.room}"
-                    "${bell?.first}–${bell?.second}  ${lesson.subject}$place"
+                    "${bell?.first ?: "--:--"}–${bell?.second ?: "--:--"}  ${lesson.subject}$place"
                 }
             }
             views.setTextViewText(R.id.widget_text, text)
