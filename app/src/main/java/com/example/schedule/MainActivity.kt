@@ -1,6 +1,9 @@
 package com.example.schedule
 
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
+import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -26,6 +29,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bellsInput: EditText
     private lateinit var saveButton: Button
     private lateinit var updateButton: Button
+    private lateinit var ocrButton: Button
+
+    private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { recognizePhoto(it) }
+    }
 
     private val dateHeaderFormat = SimpleDateFormat("EEEE, d MMMM", Locale("ru"))
 
@@ -40,6 +48,8 @@ class MainActivity : AppCompatActivity() {
         bellsInput = findViewById(R.id.bells_input)
         saveButton = findViewById(R.id.save_button)
         updateButton = findViewById(R.id.update_button)
+        ocrButton = findViewById(R.id.ocr_button)
+        ocrButton.setOnClickListener { pickImage.launch("image/*") }
 
         scheduleInput.setText(Schedule.asText(this))
         bellsInput.setText(Schedule.bellsText(this))
@@ -74,6 +84,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun visibleIf(show: Boolean): Int = if (show) View.VISIBLE else View.GONE
+
+    /** Shows the recognized text for review; nothing is saved until the user does it. */
+    private fun recognizePhoto(uri: Uri) {
+        Toast.makeText(this, "Распознаю...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = runCatching {
+                val bitmap = requireNotNull(contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }) {
+                    "Не удалось открыть картинку"
+                }
+                Ocr.recognize(this, bitmap)
+            }
+            runOnUiThread {
+                result.onSuccess { text ->
+                    AlertDialog.Builder(this)
+                        .setTitle("Распознанный текст")
+                        .setMessage(text.ifBlank { "Текст не найден" })
+                        .setPositiveButton("В поле расписания") { _, _ -> scheduleInput.append("\n$text") }
+                        .setNegativeButton("Закрыть", null)
+                        .show()
+                }.onFailure {
+                    Toast.makeText(this, "Ошибка распознавания: ${it.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
 
     private fun saveSchedule() {
         val lessons = Schedule.save(this, scheduleInput.text.toString())
