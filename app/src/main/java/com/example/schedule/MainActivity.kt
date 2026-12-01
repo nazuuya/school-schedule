@@ -1,12 +1,13 @@
 package com.example.schedule
 
 import android.Manifest
-import android.content.ContentUris
-import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.os.Bundle
-import android.provider.CalendarContract
+import android.view.LayoutInflater
+import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,15 +19,22 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
+private const val DAY_MS = 24L * 60 * 60 * 1000
+
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var listText: TextView
+    private lateinit var dateText: TextView
+    private lateinit var todayList: LinearLayout
+    private lateinit var weekList: LinearLayout
+    private lateinit var diagText: TextView
     private lateinit var refreshButton: Button
     private lateinit var syncButton: Button
     private lateinit var updateButton: Button
 
-    private val dateFormat = SimpleDateFormat("EEE dd.MM HH:mm", Locale("ru"))
-    private val dayFormat = SimpleDateFormat("EEE dd.MM", Locale("ru"))
+    private val timeFormat = SimpleDateFormat("HH:mm", Locale("ru"))
+    private val dayFormat = SimpleDateFormat("EEE, d MMM", Locale("ru"))
+    private val dateHeaderFormat = SimpleDateFormat("EEEE, d MMMM", Locale("ru"))
+    private val diagDayFormat = SimpleDateFormat("EEE dd.MM", Locale("ru"))
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -34,7 +42,7 @@ class MainActivity : AppCompatActivity() {
         if (results.values.all { it }) {
             loadSchedule()
         } else {
-            listText.text = "Без доступа к календарю приложение не работает."
+            showMessage(todayList, "Без доступа к календарю приложение не работает.")
         }
     }
 
@@ -42,7 +50,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        listText = findViewById(R.id.list_text)
+        dateText = findViewById(R.id.date_text)
+        todayList = findViewById(R.id.today_list)
+        weekList = findViewById(R.id.week_list)
+        diagText = findViewById(R.id.diag_text)
         refreshButton = findViewById(R.id.refresh_button)
         syncButton = findViewById(R.id.sync_button)
         updateButton = findViewById(R.id.update_button)
@@ -144,64 +155,98 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadSchedule() {
-        val from = startOfDay(System.currentTimeMillis())
-        val to = from + 7L * 24 * 60 * 60 * 1000
+        val now = System.currentTimeMillis()
+        val from = startOfDay(now)
+        dateText.text = dateHeaderFormat.format(now).replaceFirstChar { it.titlecase(Locale("ru")) }
 
-        val report = StringBuilder()
-
+        val diag = StringBuilder()
         try {
-            // Diagnostics: which calendars the phone has.
             val sources = ScheduleRepository.calendarSources(this)
-            report.append("КАЛЕНДАРИ НА ТЕЛЕФОНЕ (${sources.size}):\n")
+            diag.append("КАЛЕНДАРИ НА ТЕЛЕФОНЕ (${sources.size}):\n")
             for (s in sources) {
-                report.append("• ${s.displayName} | ${s.accountName} (${s.accountType}) ")
-                report.append(if (s.visible) "видим" else "скрыт")
-                report.append(if (s.syncEvents) ", синхр." else ", БЕЗ синхр.")
-                report.append("\n")
+                diag.append("• ${s.displayName} | ${s.accountName} (${s.accountType}) ")
+                diag.append(if (s.visible) "видим" else "скрыт")
+                diag.append(if (s.syncEvents) ", синхр." else ", БЕЗ синхр.")
+                diag.append("\n")
             }
-            report.append("\n")
+            diag.append("\n")
 
-            val lessons = ScheduleRepository.eventsBetween(this, from, to)
+            val lessons = ScheduleRepository.eventsBetween(this, from, from + 7 * DAY_MS)
+            fillLessons(todayList, lessons.filter { it.start in from until from + DAY_MS }, "Сегодня уроков нет")
+            fillWeek(lessons, from)
 
-            // Diagnostics: how many events per day.
-            report.append("СОБЫТИЙ ПО ДНЯМ (всего ${lessons.size}):\n")
+            diag.append("СОБЫТИЙ ПО ДНЯМ (всего ${lessons.size}):\n")
             for (d in 0 until 7) {
-                val dayStart = from + d * 24L * 60 * 60 * 1000
-                val dayEnd = dayStart + 24L * 60 * 60 * 1000
-                val count = lessons.count { it.start >= dayStart && it.start < dayEnd }
-                report.append("${dayFormat.format(dayStart)} — $count\n")
-            }
-            report.append("\n")
-
-            if (lessons.isEmpty()) {
-                report.append("На ближайшие 7 дней событий нет.")
-            } else {
-                report.append(
-                    lessons.joinToString("\n\n") { lesson ->
-                        val place = lesson.location?.let { "\n$it" } ?: ""
-                        "${dateFormat.format(lesson.start)} – ${lesson.title}$place"
-                    }
-                )
+                val dayStart = from + d * DAY_MS
+                val count = lessons.count { it.start >= dayStart && it.start < dayStart + DAY_MS }
+                diag.append("${diagDayFormat.format(dayStart)} — $count\n")
             }
         } catch (e: SecurityException) {
-            report.append("Нет доступа к календарю.")
+            showMessage(todayList, "Нет доступа к календарю.")
+            weekList.removeAllViews()
+            diag.append("Нет доступа к календарю.")
         }
 
-        listText.text = report.toString()
+        diagText.text = diag.toString()
         ScheduleWidget.refreshAll(this)
     }
 
-    /** Opens the event in the calendar app, where it can be edited or deleted. */
-    @Suppress("unused")
-    private fun openEvent(eventId: Long) {
-        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
-        val intent = Intent(Intent.ACTION_VIEW).setData(uri)
-        try {
-            startActivity(intent)
-        } catch (e: Exception) {
-            Toast.makeText(this, "Не нашлось приложение календаря", Toast.LENGTH_SHORT).show()
+    /** Rest of the week after today, grouped by day. */
+    private fun fillWeek(lessons: List<Lesson>, from: Long) {
+        weekList.removeAllViews()
+        var any = false
+        for (d in 1 until 7) {
+            val dayStart = from + d * DAY_MS
+            val dayLessons = lessons.filter { it.start >= dayStart && it.start < dayStart + DAY_MS }
+            if (dayLessons.isEmpty()) continue
+            any = true
+            weekList.addView(dayHeader(dayFormat.format(dayStart)))
+            dayLessons.forEach { weekList.addView(lessonRow(it)) }
         }
+        if (!any) showMessage(weekList, "На остальные дни уроков нет")
     }
+
+    private fun fillLessons(container: LinearLayout, lessons: List<Lesson>, emptyText: String) {
+        container.removeAllViews()
+        if (lessons.isEmpty()) {
+            showMessage(container, emptyText)
+            return
+        }
+        lessons.forEach { container.addView(lessonRow(it)) }
+    }
+
+    private fun lessonRow(lesson: Lesson): View {
+        val row = LayoutInflater.from(this).inflate(R.layout.lesson_item, null, false)
+        row.findViewById<TextView>(R.id.time_text).text =
+            "${timeFormat.format(lesson.start)}\n${timeFormat.format(lesson.end)}"
+        row.findViewById<TextView>(R.id.lesson_title).text = lesson.title
+        val location = row.findViewById<TextView>(R.id.lesson_location)
+        if (lesson.location.isNullOrBlank()) {
+            location.visibility = View.GONE
+        } else {
+            location.text = lesson.location
+        }
+        return row
+    }
+
+    private fun dayHeader(label: String): TextView = TextView(this).apply {
+        text = label
+        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+        textSize = 13f
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(12), 0, dp(4))
+    }
+
+    private fun showMessage(container: LinearLayout, message: String) {
+        container.removeAllViews()
+        container.addView(TextView(this).apply {
+            text = message
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+        })
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun startOfDay(millis: Long): Long {
         val cal = Calendar.getInstance()
