@@ -81,6 +81,27 @@ object Schedule {
     }
 
     /** Stores the lessons and returns how many of them were valid. */
+    /** A calendar event reduced to what the timetable needs. start is "HH:mm". */
+    data class CalEvent(val weekday: Int, val start: String, val title: String, val room: String)
+
+    /**
+     * Turns calendar events into schedule.txt text. An event becomes a lesson when its start equals
+     * a bell start; the bell's index is the lesson number. Returns the text and the count of skipped events.
+     */
+    fun scheduleFromEvents(events: List<CalEvent>, bells: List<Pair<String, String>>): Pair<String, Int> {
+        var skipped = 0
+        val lines = LinkedHashMap<Pair<Int, Int>, String>()
+        for (e in events) {
+            val number = bells.indexOfFirst { it.first == e.start } + 1
+            if (number == 0) { skipped++; continue }
+            // First event wins for a lesson slot; ';' is the field separator, so it is replaced.
+            lines.getOrPut(e.weekday to number) {
+                "${DAYS[e.weekday - 1]};$number;${e.title.replace(';', ',')};${e.room.replace(';', ',')}"
+            }
+        }
+        return lines.values.joinToString("\n") to skipped
+    }
+
     fun save(context: Context, text: String): Int {
         val lessons = parseLessons(text)
         File(context.filesDir, SCHEDULE_FILE).writeText(lessons.joinToString("\n") { format(it) })

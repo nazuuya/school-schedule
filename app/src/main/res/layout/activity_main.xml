@@ -161,6 +161,14 @@
                     android:text="Сохранить" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/import_button"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Загрузить из календаря на 7 дней" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/update_button"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="match_parent"

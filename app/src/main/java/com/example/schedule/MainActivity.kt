@@ -1,5 +1,7 @@
 package com.example.schedule
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -10,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
@@ -25,7 +28,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scheduleInput: EditText
     private lateinit var bellsInput: EditText
     private lateinit var saveButton: Button
+    private lateinit var importButton: Button
     private lateinit var updateButton: Button
+
+    private val calendarPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) importFromCalendar() else Toast.makeText(this, "Нет доступа к календарю", Toast.LENGTH_LONG).show()
+    }
 
     private val dateHeaderFormat = SimpleDateFormat("EEEE, d MMMM", Locale("ru"))
 
@@ -40,11 +48,19 @@ class MainActivity : AppCompatActivity() {
         bellsInput = findViewById(R.id.bells_input)
         saveButton = findViewById(R.id.save_button)
         updateButton = findViewById(R.id.update_button)
+        importButton = findViewById(R.id.import_button)
 
         scheduleInput.setText(Schedule.asText(this))
         bellsInput.setText(Schedule.bellsText(this))
         saveButton.setOnClickListener { saveSchedule() }
         updateButton.setOnClickListener { checkForUpdate() }
+        importButton.setOnClickListener {
+            if (checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
+                importFromCalendar()
+            } else {
+                calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+            }
+        }
 
         listOf(R.id.nav_today, R.id.nav_week, R.id.nav_settings).forEach { id ->
             findViewById<View>(id).setOnClickListener { showTab(id) }
@@ -98,6 +114,19 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "Сохранено: уроков $lessons, звонков $bells", Toast.LENGTH_SHORT).show()
         loadSchedule()
         ScheduleWidget.refreshAll(this)
+    }
+
+    /** Replaces the timetable with the next 7 days of calendar events matched to bell times. */
+    private fun importFromCalendar() {
+        try {
+            val (lessons, skipped) = CalendarImport.importWeek(this)
+            scheduleInput.setText(Schedule.asText(this))
+            Toast.makeText(this, "Загружено уроков: $lessons, пропущено событий без звонка: $skipped", Toast.LENGTH_LONG).show()
+            loadSchedule()
+            ScheduleWidget.refreshAll(this)
+        } catch (e: SecurityException) {
+            Toast.makeText(this, "Нет доступа к календарю", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun loadSchedule() {

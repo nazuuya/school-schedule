@@ -47,6 +47,21 @@ class ScheduleTest {
     }
 
     @Test
+    fun calendarEventsBecomeLessonsByBellStart() {
+        val bells = listOf("08:50" to "09:30", "09:45" to "10:25")
+        val events = listOf(
+            Schedule.CalEvent(1, "08:50", "Физика", "41"),
+            Schedule.CalEvent(1, "09:45", "Химия;доп", ""),
+            Schedule.CalEvent(1, "08:50", "Дубль", "9"),
+            Schedule.CalEvent(2, "12:00", "Нет звонка", "")
+        )
+        assertEquals(
+            "пн;1;Физика;41\nпн;2;Химия,доп;" to 1,
+            Schedule.scheduleFromEvents(events, bells)
+        )
+    }
+
+    @Test
     fun minutesOfTime() {
         assertEquals(8 * 60 + 50, Schedule.minutes("08:50"))
     }
