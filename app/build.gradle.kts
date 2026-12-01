@@ -8,7 +8,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.schedule"
+        applicationId = "io.github.nazuuya.uroki"
         minSdk = 26
         targetSdk = 35
         // CI passes the workflow run number, so every release has a higher versionCode.
