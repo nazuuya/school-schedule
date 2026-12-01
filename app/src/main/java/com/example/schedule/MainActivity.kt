@@ -82,7 +82,23 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (hasCalendarPermissions()) loadSchedule()
+        autoCheckForUpdate()
     }
+
+    /** Silent check at most every 12 hours; asks only when a newer release exists. */
+    private fun autoCheckForUpdate() {
+        val prefs = getSharedPreferences("updates", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("last_check", 0L) < 12 * 60 * 60 * 1000L) return
+        prefs.edit().putLong("last_check", now).apply()
+        Thread {
+            val release = runCatching { UpdateChecker.findNewerRelease(installedVersionCode()) }.getOrNull()
+            if (release != null) runOnUiThread { if (!isFinishing) confirmAndDownload(release) }
+        }.start()
+    }
+
+    private fun installedVersionCode(): Int =
+        PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0)).toInt()
 
     private fun hasCalendarPermissions(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) ==
@@ -102,10 +118,7 @@ class MainActivity : AppCompatActivity() {
         updateButton.isEnabled = false
         Toast.makeText(this, "Проверяю обновления...", Toast.LENGTH_SHORT).show()
         Thread {
-            val installed = PackageInfoCompat.getLongVersionCode(
-                packageManager.getPackageInfo(packageName, 0)
-            ).toInt()
-            val result = runCatching { UpdateChecker.findNewerRelease(installed) }
+            val result = runCatching { UpdateChecker.findNewerRelease(installedVersionCode()) }
             runOnUiThread {
                 updateButton.isEnabled = true
                 val release = result.getOrElse {
