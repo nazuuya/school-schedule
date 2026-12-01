@@ -52,17 +52,22 @@ object UpdateChecker {
     /** Downloads the APK into the app cache. Blocking: call off the UI thread. */
     fun download(context: Context, release: Release): File {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val target = File(dir, "update.apk")
+        val target = File(dir, "update-${release.tag}.apk")
+        if (target.exists() && target.length() > 0) return target  // already downloaded, skip traffic
+        dir.listFiles()?.forEach { it.delete() }  // drop older APKs to free space
+
+        val part = File(dir, "download.part")
         val conn = URL(release.apkUrl).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 60_000
         conn.instanceFollowRedirects = true
         try {
             if (conn.responseCode != 200) error("Не удалось скачать APK: ${conn.responseCode}")
-            conn.inputStream.use { input -> target.outputStream().use { input.copyTo(it) } }
+            conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
         } finally {
             conn.disconnect()
         }
+        check(part.renameTo(target)) { "Не удалось сохранить APK" }
         return target
     }
 
