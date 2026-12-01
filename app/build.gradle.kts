@@ -35,6 +35,11 @@ android {
         }
     }
 
+    packaging {
+        // Tesseract and another dependency both ship libjpeg.so; either copy works.
+        jniLibs.pickFirsts += setOf("lib/*/libjpeg.so")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
