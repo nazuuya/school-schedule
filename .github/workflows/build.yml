@@ -37,6 +37,8 @@ jobs:
         run: gradle assembleRelease --no-daemon
 
       - name: Publish GitHub release
+        # Only on manual runs, so a series of pushes doesn't spam users with updates.
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
