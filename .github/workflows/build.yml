@@ -46,5 +46,5 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "school-schedule-${VERSION}.apk"
           gh release create "$VERSION" "school-schedule-${VERSION}.apk" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Расписание ${VERSION}" \
+            --title "school-schedule ${VERSION}" \
             --notes "Сборка из коммита ${GITHUB_SHA::7}"
