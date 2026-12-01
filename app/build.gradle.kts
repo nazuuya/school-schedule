@@ -11,8 +11,9 @@ android {
         applicationId = "com.example.schedule"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // CI passes the workflow run number, so every release has a higher versionCode.
+        versionCode = System.getenv("RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = "1.0.${System.getenv("RUN_NUMBER") ?: "0"}"
     }
 
     signingConfigs {

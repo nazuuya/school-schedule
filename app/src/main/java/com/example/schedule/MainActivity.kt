@@ -10,8 +10,10 @@ import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -21,6 +23,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var listText: TextView
     private lateinit var refreshButton: Button
     private lateinit var syncButton: Button
+    private lateinit var updateButton: Button
 
     private val dateFormat = SimpleDateFormat("EEE dd.MM HH:mm", Locale("ru"))
     private val dayFormat = SimpleDateFormat("EEE dd.MM", Locale("ru"))
@@ -42,9 +45,11 @@ class MainActivity : AppCompatActivity() {
         listText = findViewById(R.id.list_text)
         refreshButton = findViewById(R.id.refresh_button)
         syncButton = findViewById(R.id.sync_button)
+        updateButton = findViewById(R.id.update_button)
 
         refreshButton.setOnClickListener { ensurePermissionsThenLoad() }
         syncButton.setOnClickListener { syncNow() }
+        updateButton.setOnClickListener { checkForUpdate() }
 
         ensurePermissionsThenLoad()
     }
@@ -66,6 +71,61 @@ class MainActivity : AppCompatActivity() {
                 arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
             )
         }
+    }
+
+    private fun checkForUpdate() {
+        updateButton.isEnabled = false
+        Toast.makeText(this, "Проверяю обновления...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val installed = PackageInfoCompat.getLongVersionCode(
+                packageManager.getPackageInfo(packageName, 0)
+            ).toInt()
+            val result = runCatching { UpdateChecker.findNewerRelease(installed) }
+            runOnUiThread {
+                updateButton.isEnabled = true
+                val release = result.getOrElse {
+                    Toast.makeText(this, "Ошибка: ${it.message}", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                if (release == null) {
+                    Toast.makeText(this, "У вас последняя версия", Toast.LENGTH_SHORT).show()
+                } else {
+                    confirmAndDownload(release)
+                }
+            }
+        }.start()
+    }
+
+    private fun confirmAndDownload(release: UpdateChecker.Release) {
+        AlertDialog.Builder(this)
+            .setTitle("Доступно обновление ${release.tag}")
+            .setMessage("Скачать и установить новую версию?")
+            .setPositiveButton("Установить") { _, _ -> downloadAndInstall(release) }
+            .setNegativeButton("Позже", null)
+            .show()
+    }
+
+    private fun downloadAndInstall(release: UpdateChecker.Release) {
+        Toast.makeText(this, "Скачиваю...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = runCatching { UpdateChecker.download(this, release) }
+            runOnUiThread {
+                val apk = result.getOrElse {
+                    Toast.makeText(this, "Ошибка загрузки: ${it.message}", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                if (!UpdateChecker.canInstall(this)) {
+                    Toast.makeText(
+                        this,
+                        "Разрешите установку из этого приложения и нажмите кнопку ещё раз",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    startActivity(UpdateChecker.unknownSourcesSettingsIntent(this))
+                    return@runOnUiThread
+                }
+                startActivity(UpdateChecker.installIntent(this, apk))
+            }
+        }.start()
     }
 
     private fun syncNow() {
