@@ -15,6 +15,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -62,8 +63,21 @@ class MainActivity : AppCompatActivity() {
         syncButton.setOnClickListener { syncNow() }
         updateButton.setOnClickListener { checkForUpdate() }
 
+        findViewById<BottomNavigationView>(R.id.bottom_nav).setOnItemSelectedListener { item ->
+            showTab(item.itemId)
+            true
+        }
+
         ensurePermissionsThenLoad()
     }
+
+    private fun showTab(itemId: Int) {
+        findViewById<View>(R.id.pane_today).visibility = visibleIf(itemId == R.id.nav_today)
+        findViewById<View>(R.id.pane_week).visibility = visibleIf(itemId == R.id.nav_week)
+        findViewById<View>(R.id.pane_settings).visibility = visibleIf(itemId == R.id.nav_settings)
+    }
+
+    private fun visibleIf(show: Boolean): Int = if (show) View.VISIBLE else View.GONE
 
     override fun onResume() {
         super.onResume()
