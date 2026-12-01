@@ -28,12 +28,6 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 -d > app/keystore.jks
 
-      - name: Fetch Russian OCR model
-        run: |
-          mkdir -p app/src/main/assets/tessdata
-          curl -fsSL -o app/src/main/assets/tessdata/rus.traineddata \
-            https://github.com/tesseract-ocr/tessdata_fast/raw/main/rus.traineddata
-
       - name: Unit tests
         run: gradle testReleaseUnitTest --no-daemon
 

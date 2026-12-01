@@ -1,16 +1,10 @@
 package com.example.schedule
 
-import android.app.ActivityManager
-import android.graphics.BitmapFactory
-import android.widget.ScrollView
 import android.graphics.Typeface
-import android.net.Uri
-import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
-import android.widget.ProgressBar
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -32,14 +26,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bellsInput: EditText
     private lateinit var saveButton: Button
     private lateinit var updateButton: Button
-    private lateinit var ocrButton: Button
-    private lateinit var modelButton: Button
-    private lateinit var modelProgress: ProgressBar
-    private lateinit var modelStatus: TextView
-
-    private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { recognizePhoto(it) }
-    }
 
     private val dateHeaderFormat = SimpleDateFormat("EEEE, d MMMM", Locale("ru"))
 
@@ -54,19 +40,9 @@ class MainActivity : AppCompatActivity() {
         bellsInput = findViewById(R.id.bells_input)
         saveButton = findViewById(R.id.save_button)
         updateButton = findViewById(R.id.update_button)
-        ocrButton = findViewById(R.id.ocr_button)
-        ocrButton.setOnClickListener { pickImage.launch("image/*") }
-        modelButton = findViewById(R.id.model_button)
-        modelProgress = findViewById(R.id.model_progress)
-        modelStatus = findViewById(R.id.model_status)
-        modelButton.setOnClickListener { downloadModel() }
-        if (Models.isReady(this, Models.filesFor(Models.totalMemory(this)))) {
-            modelStatus.text = "Модель скачана"
-        }
 
         scheduleInput.setText(Schedule.asText(this))
         bellsInput.setText(Schedule.bellsText(this))
-        showDeviceMemory()
         saveButton.setOnClickListener { saveSchedule() }
         updateButton.setOnClickListener { checkForUpdate() }
 
@@ -99,64 +75,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun visibleIf(show: Boolean): Int = if (show) View.VISIBLE else View.GONE
 
-    /** Downloads the model that fits this phone's memory. Runs in the background. */
-    private fun downloadModel() {
-        val names = Models.filesFor(Models.totalMemory(this))
-        if (Models.isReady(this, names)) {
-            Toast.makeText(this, "Модель уже скачана", Toast.LENGTH_SHORT).show()
-            return
-        }
-        modelButton.isEnabled = false
-        modelProgress.progress = 0
-        modelProgress.visibility = View.VISIBLE
-        modelStatus.text = "Начинаю загрузку..."
-        Thread {
-            val result = runCatching {
-                Models.download(this, names) { file, done, total ->
-                    val mb = { bytes: Long -> String.format(Locale("ru"), "%.0f", bytes / 1_000_000.0) }
-                    runOnUiThread {
-                        if (total > 0) modelProgress.progress = (done * 100 / total).toInt()
-                        modelStatus.text = "$file: ${mb(done)} из ${mb(total)} МБ"
-                    }
-                }
-            }
-            runOnUiThread {
-                modelButton.isEnabled = true
-                modelProgress.visibility = View.GONE
-                result.onSuccess {
-                    modelStatus.text = "Модель скачана"
-                }.onFailure {
-                    modelStatus.text = "Ошибка загрузки: ${it.message}"
-                }
-            }
-        }.start()
-    }
-
-    /** Shows the recognized text for review; nothing is saved until the user does it. */
-    private fun recognizePhoto(uri: Uri) {
-        Toast.makeText(this, "Распознаю...", Toast.LENGTH_SHORT).show()
-        Thread {
-            val result = runCatching {
-                val bitmap = requireNotNull(contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }) {
-                    "Не удалось открыть картинку"
-                }
-                Ocr.recognize(this, bitmap)
-            }
-            runOnUiThread {
-                result.onSuccess { text ->
-                    AlertDialog.Builder(this)
-                        .setTitle("Распознанный текст")
-                        .setMessage(text.ifBlank { "Текст не найден" })
-                        .setPositiveButton("В поле расписания") { _, _ -> scheduleInput.append("\n$text") }
-                        .setNegativeButton("Закрыть", null)
-                        .show()
-                }.onFailure {
-                    Toast.makeText(this, "Ошибка распознавания: ${it.message}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }.start()
-    }
-
     private fun saveSchedule() {
         val lessonText = scheduleInput.text.toString()
         val bellText = bellsInput.text.toString()
@@ -180,19 +98,6 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "Сохранено: уроков $lessons, звонков $bells", Toast.LENGTH_SHORT).show()
         loadSchedule()
         ScheduleWidget.refreshAll(this)
-    }
-
-    /** Shows the device memory: it decides which recognition models will be offered here. */
-    private fun showDeviceMemory() {
-        val info = ActivityManager.MemoryInfo()
-        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-        val gb = String.format(Locale("ru"), "%.1f", info.totalMem / 1_000_000_000.0)
-        val line = TextView(this).apply {
-            text = "Память устройства: $gb ГБ"
-            textSize = 13f
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
-        }
-        (findViewById<ScrollView>(R.id.pane_settings).getChildAt(0) as LinearLayout).addView(line, 1)
     }
 
     private fun loadSchedule() {

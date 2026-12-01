@@ -161,39 +161,6 @@
                     android:text="Сохранить" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/ocr_button"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Распознать фото" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/model_button"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Скачать модель распознавания" />
-
-                <ProgressBar
-                    android:id="@+id/model_progress"
-                    style="@style/Widget.AppCompat.ProgressBar.Horizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:max="100"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/model_status"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="13sp" />
-
-                <com.google.android.material.button.MaterialButton
                     android:id="@+id/update_button"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="match_parent"

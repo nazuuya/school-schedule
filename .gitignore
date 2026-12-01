@@ -6,4 +6,3 @@ build/
 app/build/
 .DS_Store
 app/keystore.jks
-app/src/main/assets/tessdata/

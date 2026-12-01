@@ -35,11 +35,6 @@ android {
         }
     }
 
-    packaging {
-        // Tesseract and another dependency both ship libjpeg.so; either copy works.
-        jniLibs.pickFirsts += setOf("lib/*/libjpeg.so")
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -51,8 +46,4 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     testImplementation("junit:junit:4.13.2")
-    implementation("com.github.adaptech-cz:Tesseract4Android:4.8.0") {
-        // The OpenMP build duplicates the same native libraries; the plain one is enough.
-        exclude(module = "tesseract4android-openmp")
-    }
 }
