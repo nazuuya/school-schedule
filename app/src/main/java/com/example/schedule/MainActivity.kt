@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
+import android.widget.ProgressBar
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,6 +34,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var updateButton: Button
     private lateinit var ocrButton: Button
     private lateinit var modelButton: Button
+    private lateinit var modelProgress: ProgressBar
+    private lateinit var modelStatus: TextView
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { recognizePhoto(it) }
@@ -54,7 +57,12 @@ class MainActivity : AppCompatActivity() {
         ocrButton = findViewById(R.id.ocr_button)
         ocrButton.setOnClickListener { pickImage.launch("image/*") }
         modelButton = findViewById(R.id.model_button)
+        modelProgress = findViewById(R.id.model_progress)
+        modelStatus = findViewById(R.id.model_status)
         modelButton.setOnClickListener { downloadModel() }
+        if (Models.isReady(this, Models.filesFor(Models.totalMemory(this)))) {
+            modelStatus.text = "Модель скачана"
+        }
 
         scheduleInput.setText(Schedule.asText(this))
         bellsInput.setText(Schedule.bellsText(this))
@@ -99,15 +107,26 @@ class MainActivity : AppCompatActivity() {
             return
         }
         modelButton.isEnabled = false
-        Toast.makeText(this, "Скачиваю модель, это может занять несколько минут", Toast.LENGTH_LONG).show()
+        modelProgress.progress = 0
+        modelProgress.visibility = View.VISIBLE
+        modelStatus.text = "Начинаю загрузку..."
         Thread {
-            val result = runCatching { Models.download(this, names) { } }
+            val result = runCatching {
+                Models.download(this, names) { file, done, total ->
+                    val mb = { bytes: Long -> String.format(Locale("ru"), "%.0f", bytes / 1_000_000.0) }
+                    runOnUiThread {
+                        if (total > 0) modelProgress.progress = (done * 100 / total).toInt()
+                        modelStatus.text = "$file: ${mb(done)} из ${mb(total)} МБ"
+                    }
+                }
+            }
             runOnUiThread {
                 modelButton.isEnabled = true
+                modelProgress.visibility = View.GONE
                 result.onSuccess {
-                    Toast.makeText(this, "Модель скачана", Toast.LENGTH_SHORT).show()
+                    modelStatus.text = "Модель скачана"
                 }.onFailure {
-                    Toast.makeText(this, "Ошибка загрузки: ${it.message}", Toast.LENGTH_LONG).show()
+                    modelStatus.text = "Ошибка загрузки: ${it.message}"
                 }
             }
         }.start()

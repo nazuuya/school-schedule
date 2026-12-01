@@ -13,6 +13,7 @@ import java.net.URL
 object Models {
     private const val BASE = "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/"
     private const val LARGE_RAM_BYTES = 7_000_000_000L
+    private const val REPORT_EVERY_BYTES = 1_000_000L
 
     fun totalMemory(context: Context): Long {
         val info = ActivityManager.MemoryInfo()
@@ -35,9 +36,10 @@ object Models {
 
     /**
      * Downloads the files that are missing. Each file is written to a .part name first,
-     * so an interrupted download never looks complete. Blocking: call off the UI thread.
+     * so an interrupted download never looks complete. onProgress(file, done, total) is
+     * called about every megabyte. Blocking: call off the UI thread.
      */
-    fun download(context: Context, names: List<String>, onFile: (String) -> Unit) {
+    fun download(context: Context, names: List<String>, onProgress: (String, Long, Long) -> Unit) {
         val target = dir(context)
         for (name in names) {
             val file = File(target, name)
@@ -51,10 +53,26 @@ object Models {
                 val size = conn.contentLengthLong
                 check(size <= 0 || target.usableSpace > size) { "Мало места на телефоне для $name" }
                 val part = File(target, "$name.part")
-                conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+                conn.inputStream.use { input ->
+                    part.outputStream().use { out ->
+                        val buffer = ByteArray(64 * 1024)
+                        var done = 0L
+                        var reported = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            done += n
+                            if (done - reported >= REPORT_EVERY_BYTES) {
+                                reported = done
+                                onProgress(name, done, size)
+                            }
+                        }
+                        onProgress(name, done, size)
+                    }
+                }
                 check(size <= 0 || part.length() == size) { "Файл $name скачан не полностью" }
                 check(part.renameTo(file)) { "Не удалось сохранить $name" }
-                onFile(name)
             } finally {
                 conn.disconnect()
             }
